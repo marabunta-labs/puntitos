@@ -14,6 +14,7 @@ Everything runs in the browser — no backend, no accounts, and your images are 
 - **Groups** — separate pieces get their own colour and numbering. Numbers, `A B C`, `a b c`, prefixes, custom start, or continue after the previous group.
 - **A real editor** — move, add, delete and draw dots; drag the numbers; reverse a stroke, open/close it, change its order or start point; undo/redo.
 - **Print-ready** — A4 or Letter, portrait or landscape, optional title, colour or black & white. Export **PDF** (optionally with a solution page), **PNG** or **SVG**, with or without the solution lines.
+- **Save & reopen** your work as a single `.puntitos.json` file (image, zones, dots and settings).
 - **8 built-in examples** that each showcase a different feature, and an interface in **English, Español, Français, Deutsch and Português**.
 
 | Zones | Print |
@@ -24,7 +25,7 @@ Everything runs in the browser — no backend, no accounts, and your images are 
 
 1. The image is thresholded to a binary mask (or turned into edges / an outline).
 2. The mask is split by zone. Pixels marked *dots* are thinned to a 1-pixel skeleton (Zhang–Suen), short spurs are pruned and touching branches are joined into strokes.
-3. Each stroke is simplified with Douglas–Peucker; the tolerance is binary-searched so the total number of vertices matches the requested count. Nearby corner vertices are merged back into a single sharp corner.
+3. Each stroke is simplified with Douglas–Peucker; the tolerance is binary-searched so the total number of vertices matches the requested count. Nearby corner vertices are merged back into a single sharp corner, and strokes that meet at a junction share one dot (labelled e.g. `34, 49`). Photos use an adaptive edge threshold.
 4. Strokes are chained by nearest endpoint, and label positions are chosen greedily to avoid overlapping the lines, the other dots, the other labels and the fixed drawing.
 
 Everything lives in [`src/lib`](src/lib); the UI is a single React component plus an SVG editor stage.

@@ -71,13 +71,37 @@ export function computeLabels(
   })
   const counters = new Map<string, number>()
 
+  // 1) texto de cada punto
+  type Item = { s: Model['strokes'][number]; i: number; g: Group; text: string }
+  const items: Item[] = []
   for (const s of m.strokes) {
     const g = groupOf.get(s.groupId)
     if (!g || g.kind === 'none') continue
     let c = counters.get(g.id) ?? base.get(g.id) ?? 1
     if (!g.continuous) c = g.startAt
-    s.pts.forEach((p, i) => {
-      const text = labelText(g.kind, g.prefix, c + i)
+    s.pts.forEach((_, i) => items.push({ s, i, g, text: labelText(g.kind, g.prefix, c + i) }))
+    counters.set(g.id, c + s.pts.length)
+  }
+  // 2) puntos en la misma posición (cruces) comparten una sola etiqueta: "34, 49"
+  const at = new Map<string, Item[]>()
+  for (const it of items) {
+    const p = it.s.pts[it.i]
+    const k = `${p.x.toFixed(1)}:${p.y.toFixed(1)}`
+    at.set(k, [...(at.get(k) ?? []), it])
+  }
+  const skip = new Set<Item>()
+  const textOf = new Map<Item, string>()
+  for (const list of at.values()) {
+    textOf.set(list[0], list.map((x) => x.text).join(', '))
+    for (const x of list.slice(1)) skip.add(x)
+  }
+
+  for (const it of items) {
+    const { s, i, g, text: own } = it
+    if (skip.has(it)) continue
+    const text = textOf.get(it) ?? own
+    const p = s.pts[i]
+    {
       const w = Math.max(fs * 0.62 * text.length, fs * 0.6), h = fs * 0.85
       let cx: number, cy: number
       if (p.lx !== undefined && p.ly !== undefined) {
@@ -106,7 +130,7 @@ export function computeLabels(
             if (x - w / 2 < 0 || y - h / 2 < 0 || x + w / 2 > o.W || y + h / 2 > o.H) sc += 500
             for (const bb of placed) if (Math.abs(bb.x - x) < (bb.w + w) / 2 + 1 && Math.abs(bb.y - y) < (bb.h + h) / 2 + 1) sc += 1000
             for (const [dx2, dy2] of dots) {
-              if ((dx2 === p.x && dy2 === p.y)) continue
+              if (dx2 === p.x && dy2 === p.y) continue
               if (Math.abs(dx2 - x) < w / 2 + dotR && Math.abs(dy2 - y) < h / 2 + dotR) sc += 800
             }
             for (const [ax, ay, bx2, by2] of segs) {
@@ -122,8 +146,7 @@ export function computeLabels(
       }
       placed.push({ x: cx, y: cy, w, h })
       out.push({ strokeId: s.id, i, groupId: g.id, text, x: cx, y: cy, px: p.x, py: p.y })
-    })
-    counters.set(g.id, c + s.pts.length)
+    }
   }
   return out
 }

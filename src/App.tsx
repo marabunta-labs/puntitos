@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Stage, { type StageApi } from './components/Stage'
-import { binarize, loadSource, otsu, type BinOpts, type Source } from './lib/image'
+import { autoEdgeThreshold, binarize, loadSource, otsu, type BinOpts, type Source } from './lib/image'
 import { applySilhouette, Z_DOTS, Z_KEEP, Z_SKIP } from './lib/regions'
 import { extractRaw, buildModel, orderStrokes, type Suggest } from './lib/pipeline'
 import type { Raw } from './lib/skeleton'
@@ -67,6 +67,7 @@ export default function App() {
   const { lang, setLang, t } = useI18n()
   const names = useMemo(() => ({ drawing: t('drawingName'), piece: (n: number) => t('pieceN', { n }) }), [t])
   const presetKinds = useRef<LabelKind[] | undefined>(undefined)
+  const keepModel = useRef(false)
   const [step, setStep] = useState<Step>(1)
   const [src, setSrc] = useState<Source | null>(null)
   const [bin, setBin] = useState<BinOpts>({ mode: 'lines', threshold: 150, invert: false, blur: 1 })
@@ -130,6 +131,40 @@ export default function App() {
     }
   }, [hist, t])
 
+  const saveProject = () => {
+    if (!src) return
+    const rle: number[] = []
+    if (region) { let v = region[0], n = 0; for (const x of region) { if (x === v) n++; else { rle.push(v, n); v = x; n = 1 } } rle.push(v, n) }
+    const data = { app: 'puntitos', v: 1, image: src.canvas.toDataURL('image/png'), bin, minLen, rle, model, look, suggest, page }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
+    a.download = `${page.title.trim().replace(/[^\w-]+/g, '_') || 'puntitos'}.puntitos.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+  }
+  const openProject = async (f: File) => {
+    try {
+      const d = JSON.parse(await f.text())
+      if (d.app !== 'puntitos' || !d.image || !d.model) throw new Error('bad')
+      const s = await loadSource(await (await fetch(d.image)).blob())
+      const reg = new Uint8Array(s.w * s.h)
+      let k = 0
+      for (let i = 0; i < d.rle.length; i += 2) { reg.fill(d.rle[i], k, k + d.rle[i + 1]); k += d.rle[i + 1] }
+      keepModel.current = true
+      presetKinds.current = undefined
+      setSrc(s); setRegion(reg); regionHist.current = []; setRegionVer((v) => v + 1)
+      setBin(d.bin); setMinLen(d.minLen ?? 12); setLook(d.look); setSuggest(d.suggest); setPage(d.page)
+      setRaw(null)
+      hist.reset(d.model)
+      setActiveGroup(d.model.groups[0].id)
+      setSel({ sid: null, i: null })
+      setStep(3)
+      setStatus('')
+    } catch {
+      setStatus(t('badProject'))
+    }
+  }
+
   const loadExample = async (ex: Example) => load(await exampleBlob(ex), ex.preset)
   const goHome = () => { if (window.confirm(t('confirmHome'))) setSrc(null) }
 
@@ -142,6 +177,7 @@ export default function App() {
     const t = setTimeout(() => {
       const r = extractRaw(ink, region, W, H, minLen)
       setRaw(r)
+      if (keepModel.current) { keepModel.current = false; setBusy(false); return }
       const m = buildModel(r, suggest, names, model.groups)
       if (presetKinds.current) m.groups.forEach((g, i) => { const k = presetKinds.current![i]; if (k) g.kind = k })
       presetKinds.current = undefined
@@ -462,6 +498,7 @@ export default function App() {
           <strong>{t('upload')}</strong>
           <span>{t('uploadSub')}</span>
         </label>
+        <label className="ghost btn">{t('openProject')}<input type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openProject(f) }} /></label>
         {status && <p className="err">{status}</p>}
         <h2>{t('examplesTitle')}</h2>
         <p className="hint">{t('examplesHint')}</p>
@@ -496,6 +533,8 @@ export default function App() {
           <button onClick={hist.redo} disabled={!hist.canRedo} title={t('redo')}>↷</button>
         </>}
         <LangPick lang={lang} setLang={setLang} label={t('language')} />
+        <button className="ghost" onClick={saveProject}>{t('saveProject')}</button>
+        <label className="ghost btn">{t('openProject')}<input type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openProject(f) }} /></label>
         <button className="ghost" onClick={goHome}>{t('home')}</button>
         <label className="ghost btn">{t('otherImage')}<input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} /></label>
       </header>
@@ -507,14 +546,12 @@ export default function App() {
               <div className="seg">
                 <button className={bin.mode === 'lines' ? 'on' : ''} onClick={() => setBin({ ...bin, mode: 'lines', threshold: otsu(src.data) })}>{t('modeLines')}</button>
                 <button className={bin.mode === 'filled' ? 'on' : ''} onClick={() => setBin({ ...bin, mode: 'filled', threshold: otsu(src.data) })}>{t('modeFilled')}</button>
-                <button className={bin.mode === 'edges' ? 'on' : ''} onClick={() => setBin({ ...bin, mode: 'edges', threshold: 15 })}>{t('modeEdges')}</button>
+                <button className={bin.mode === 'edges' ? 'on' : ''} onClick={() => setBin({ ...bin, mode: 'edges', blur: 2, threshold: autoEdgeThreshold(src.data, 2) })}>{t('modeEdges')}</button>
               </div>
               <Slider label={bin.mode === 'edges' ? t('thrEdges') : t('thrDark')} value={bin.threshold} min={1} max={254} onChange={(v) => setBin({ ...bin, threshold: v })} />
               {bin.mode === 'edges' && <Slider label={t('blur')} value={bin.blur} min={0} max={4} onChange={(v) => setBin({ ...bin, blur: v })} />}
-              {bin.mode !== 'edges' && <>
-                <Check label={t('invert')} value={bin.invert} onChange={(v) => setBin({ ...bin, invert: v })} />
-                <button className="ghost" onClick={() => setBin({ ...bin, threshold: otsu(src.data) })}>{t('autoThr')}</button>
-              </>}
+              {bin.mode !== 'edges' && <Check label={t('invert')} value={bin.invert} onChange={(v) => setBin({ ...bin, invert: v })} />}
+              <button className="ghost" onClick={() => setBin({ ...bin, threshold: bin.mode === 'edges' ? autoEdgeThreshold(src.data, bin.blur) : otsu(src.data) })}>{t('autoThr')}</button>
               <Check label={t('showOrig')} value={showOrig} onChange={setShowOrig} />
               <p className="hint">{t('hintBw')}</p>
             </Section>

@@ -63,6 +63,33 @@ function boxBlur(g: Uint8Array, w: number, h: number, r: number): Uint8Array {
   return out
 }
 
+function edgeMag(g: Uint8Array, w: number, h: number, blur: number): Uint8Array {
+  const b = boxBlur(g, w, h, blur)
+  const mag = new Uint8Array(w * h)
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x
+      const gx = -b[i - w - 1] - 2 * b[i - 1] - b[i + w - 1] + b[i - w + 1] + 2 * b[i + 1] + b[i + w + 1]
+      const gy = -b[i - w - 1] - 2 * b[i - w] - b[i - w + 1] + b[i + w - 1] + 2 * b[i + w] + b[i + w + 1]
+      mag[i] = Math.min(255, Math.hypot(gx, gy) / 4)
+    }
+  }
+  return mag
+}
+
+/** Umbral de bordes que deja aproximadamente `frac` de los píxeles como borde (se adapta a cada foto). */
+export function autoEdgeThreshold(d: ImageData, blur: number, frac = 0.05): number {
+  const mag = edgeMag(grayOf(d), d.width, d.height, blur)
+  const hist = new Array(256).fill(0)
+  for (const v of mag) hist[v]++
+  let acc = 0
+  for (let t = 255; t >= 1; t--) {
+    acc += hist[t]
+    if (acc / mag.length >= frac) return Math.max(6, t)
+  }
+  return 6
+}
+
 export function binarize(d: ImageData, o: BinOpts): Uint8Array {
   const w = d.width, h = d.height
   const g = grayOf(d)
@@ -84,15 +111,8 @@ export function binarize(d: ImageData, o: BinOpts): Uint8Array {
     }
     return edge
   }
-  const b = boxBlur(g, w, h, o.blur)
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x
-      const gx = -b[i - w - 1] - 2 * b[i - 1] - b[i + w - 1] + b[i - w + 1] + 2 * b[i + 1] + b[i + w + 1]
-      const gy = -b[i - w - 1] - 2 * b[i - w] - b[i - w + 1] + b[i + w - 1] + 2 * b[i + w] + b[i + w + 1]
-      ink[i] = Math.hypot(gx, gy) / 4 > o.threshold ? 1 : 0
-    }
-  }
+  const mag = edgeMag(g, w, h, o.blur)
+  for (let i = 0; i < mag.length; i++) ink[i] = mag[i] > o.threshold ? 1 : 0
   return ink
 }
 

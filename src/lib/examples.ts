@@ -93,7 +93,7 @@ function fish(g: G, lw = 7) {
   g.bezierCurveTo(400, 590, 200, 560, 130, 420)
   g.closePath(); g.stroke()
   g.beginPath(); g.moveTo(330, 275); g.quadraticCurveTo(380, 190, 470, 300); g.stroke()
-  g.beginPath(); g.moveTo(350, 560); g.quadraticCurveTo(380, 640, 450, 520); g.stroke()
+  g.beginPath(); g.moveTo(350, 585); g.quadraticCurveTo(385, 670, 458, 548); g.stroke()
   circle(g, 245, 380, 26); circle(g, 250, 384, 11, true)
   g.beginPath(); g.arc(360, 420, 85, -0.9, 0.9); g.stroke()
   g.beginPath(); g.arc(190, 440, 40, 0.2, 1.3); g.stroke()

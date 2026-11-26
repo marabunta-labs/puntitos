@@ -147,15 +147,51 @@ export function orderStrokes(m: Model): Model {
   return { ...m, strokes }
 }
 
+/** Une en un solo punto los extremos de trazos distintos que se tocan (cruces y ramas). */
+function snapJunctions(pts: P[][], closed: boolean[], minD: number): { pts: P[][]; closed: boolean[] } {
+  const flat: { s: number; i: number; end: boolean }[] = []
+  pts.forEach((p, s) => p.forEach((_, i) => flat.push({ s, i, end: !closed[s] && (i === 0 || i === p.length - 1) })))
+  const par = flat.map((_, k) => k)
+  const find = (k: number): number => (par[k] === k ? k : (par[k] = find(par[k])))
+  const at = (f: { s: number; i: number }) => pts[f.s][f.i]
+  for (let a = 0; a < flat.length; a++) {
+    if (!flat[a].end) continue
+    for (let b = 0; b < flat.length; b++) {
+      if (a === b || flat[a].s === flat[b].s) continue
+      if (dist(at(flat[a]), at(flat[b])) < minD) par[find(a)] = find(b)
+    }
+  }
+  const groups = new Map<number, number[]>()
+  flat.forEach((_, k) => { const r = find(k); groups.set(r, [...(groups.get(r) ?? []), k]) })
+  const out = pts.map((p) => p.map((q) => ({ ...q })))
+  for (const g of groups.values()) {
+    if (g.length < 2) continue
+    let cx = 0, cy = 0
+    for (const k of g) { cx += at(flat[k]).x; cy += at(flat[k]).y }
+    cx /= g.length; cy /= g.length
+    for (const k of g) { out[flat[k].s][flat[k].i] = { x: cx, y: cy } }
+  }
+  // un trazo abierto cuyos dos extremos coinciden pasa a ser cerrado
+  const cl = closed.slice()
+  out.forEach((p, s) => {
+    if (!cl[s] && p.length >= 4 && dist(p[0], p[p.length - 1]) < 0.5) { cl[s] = true; p.pop() }
+  })
+  return { pts: out, closed: cl }
+}
+
 export type Names = { drawing: string; piece: (n: number) => string }
 
 export function buildModel(raw: Raw[], sg: Suggest, names: Names, prevGroups?: Group[]): Model {
+  let closedFlags = raw.map((r) => r.closed)
   let pts = sg.mode === 'corners' ? simplifyTo(raw, sg.target) : resampleTo(raw, sg.target)
   if (sg.mode === 'corners') {
     let mx = 0, my = 0
     for (const r of raw) for (const p of r.pts) { mx = Math.max(mx, p.x); my = Math.max(my, p.y) }
     const minD = Math.max(4, 0.015 * Math.max(mx, my))
     pts = pts.map((q, i) => fixCorners(q, raw[i].closed, minD))
+    const sn = snapJunctions(pts, raw.map((r) => r.closed), minD)
+    pts = sn.pts
+    closedFlags = sn.closed
   }
   let groups: Group[]
   const strokes: Stroke[] = []
@@ -165,10 +201,10 @@ export function buildModel(raw: Raw[], sg: Suggest, names: Names, prevGroups?: G
     const size = (c: number) => raw.filter((r) => r.comp === c).reduce((a, r) => a + r.pts.length, 0)
     comps.sort((a, b) => size(b) - size(a))
     groups = comps.map((_, i) => newGroup(i + 1, { name: names.piece(i + 1) }))
-    raw.forEach((r, i) => strokes.push({ id: newId(), groupId: groups[comps.indexOf(r.comp)].id, pts: pts[i], closed: r.closed }))
+    raw.forEach((r, i) => strokes.push({ id: newId(), groupId: groups[comps.indexOf(r.comp)].id, pts: pts[i], closed: closedFlags[i] }))
   } else {
     groups = prevGroups?.length ? [prevGroups[0]] : [newGroup(1, { name: names.drawing, color: '#111827' })]
-    raw.forEach((r, i) => strokes.push({ id: newId(), groupId: groups[0].id, pts: pts[i], closed: r.closed }))
+    raw.forEach((_, i) => strokes.push({ id: newId(), groupId: groups[0].id, pts: pts[i], closed: closedFlags[i] }))
   }
   return orderStrokes({ groups, strokes: strokes.filter((s) => s.pts.length >= 2) })
 }
