@@ -1,0 +1,12 @@
+# Puntitos
+
+> Turn any drawing or photo into a printable connect-the-dots puzzle. Free, runs in your browser and your images are never uploaded. Export PDF, PNG or SVG.
+
+## Pages
+- [Puntitos: connect-the-dots puzzle maker from any drawing](https://puntitos-puce.vercel.app/): Turn any drawing or photo into a printable connect-the-dots puzzle. Free, runs in your browser and your images are never uploaded. Export PDF, PNG or SVG.
+
+## About
+- [Marabunta Labs](https://marabunta-labs.vercel.app/): the lab that builds Puntitos and other free tools.
+
+## Optional
+- [Privacy and cookie policy](https://puntitos-puce.vercel.app/privacy.html): How Puntitos handles your data: images are processed in your browser and never uploaded; Google Analytics 4 runs only if you accept it.
