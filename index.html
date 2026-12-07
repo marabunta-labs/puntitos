@@ -1,16 +1,106 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='8' cy='24' r='3'/%3E%3Ccircle cx='16' cy='8' r='3'/%3E%3Ccircle cx='25' cy='20' r='3'/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Puntitos · connect-the-dots maker</title>
-    <meta name="description" content="Turn any drawing into a printable connect-the-dots puzzle. Runs in your browser — your images are never uploaded." />
-    <meta property="og:title" content="Puntitos · connect-the-dots maker" />
-    <meta property="og:description" content="Turn any drawing into a printable connect-the-dots puzzle." />
+    <title>Puntitos: connect-the-dots puzzle maker from any drawing</title>
+    <meta name="description" content="Turn any drawing or photo into a printable connect-the-dots puzzle. Free, runs in your browser and your images are never uploaded. Export PDF, PNG or SVG." />
+    <link rel="canonical" href="https://puntitos-puce.vercel.app/" />
+    <meta name="theme-color" content="#2563eb" />
+    <meta name="author" content="Marabunta Labs" />
+    <meta name="google-site-verification" content="9E9qC957fjoZRJkZ-oF2MVGW07hf21zbklJXKRMtToY" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Puntitos" />
+    <meta property="og:url" content="https://puntitos-puce.vercel.app/" />
+    <meta property="og:title" content="Puntitos: connect-the-dots puzzle maker from any drawing" />
+    <meta property="og:description" content="Turn any drawing or photo into a printable connect-the-dots puzzle. Free, runs in your browser and your images are never uploaded." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="https://puntitos-puce.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Puntitos: turn any drawing into a printable connect-the-dots puzzle" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Puntitos: connect-the-dots puzzle maker from any drawing" />
+    <meta name="twitter:description" content="Turn any drawing or photo into a printable connect-the-dots puzzle. Free, runs in your browser and your images are never uploaded." />
+    <meta name="twitter:image" content="https://puntitos-puce.vercel.app/og-image.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Puntitos",
+            "url": "https://puntitos-puce.vercel.app/",
+            "description": "Turn any drawing or photo into a printable connect-the-dots puzzle. Runs entirely in the browser; images are never uploaded.",
+            "applicationCategory": "DesignApplication",
+            "operatingSystem": "Web",
+            "inLanguage": ["en", "es", "fr", "de", "pt"],
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+            "image": "https://puntitos-puce.vercel.app/og-image.png",
+            "publisher": { "@type": "Organization", "name": "Marabunta Labs", "url": "https://marabunta-labs.vercel.app" },
+            "author": { "@type": "Organization", "name": "Marabunta Labs", "url": "https://marabunta-labs.vercel.app" }
+          },
+          { "@type": "WebSite", "name": "Puntitos", "url": "https://puntitos-puce.vercel.app/" }
+        ]
+      }
+    </script>
+    <style>
+      .seo-fallback { height: 100%; overflow-y: auto; padding: 32px 20px; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; line-height: 1.55; color: #111827; background: #f6f7f9; }
+      .seo-fallback > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+      .seo-fallback a { color: #2563eb; }
+      @media (prefers-color-scheme: dark) { .seo-fallback { color: #e5e7eb; background: #0f1115; } .seo-fallback a { color: #60a5fa; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="seo-fallback">
+        <h1>Puntitos: connect-the-dots puzzle maker</h1>
+        <p>Puntitos turns any drawing into a connect-the-dots puzzle. Upload a picture, choose which parts become numbered dots and which stay drawn, adjust everything in an editor and print a ready-to-use sheet. It runs entirely in your browser, with no accounts and no backend.</p>
+        <noscript><p>Puntitos needs JavaScript enabled to work.</p></noscript>
+
+        <h2>How it works</h2>
+        <ol>
+          <li>Upload a drawing (line art works best), open a saved project, or start from one of the built-in examples.</li>
+          <li>Convert it to black and white and paint each part of the drawing as dots, fixed drawing or ignored.</li>
+          <li>Choose a difficulty preset or set the number of dots, then edit the dots, numbers and groups by hand.</li>
+          <li>Pick the page size and export the sheet as PDF, PNG or SVG, with or without the solution.</li>
+        </ol>
+
+        <h2>Features</h2>
+        <ul>
+          <li>Any drawing in, black and white out: line art, solid shapes (converted to their outline) or photos (edge detection), with an adjustable threshold, inversion and smoothing.</li>
+          <li>Zones: mark each part of the drawing as dots, fixed drawing (it stays drawn as-is, such as eyes and face) or ignore. One click on outer silhouette keeps only the outline as dots.</li>
+          <li>Dot suggestions: four difficulty presets with previews, plus a free slider. Dots go at the corners or evenly spaced.</li>
+          <li>Groups: separate pieces get their own colour and numbering (numbers, A B C, a b c, prefixes, custom start, or continuing after the previous group).</li>
+          <li>A real editor: move, add, delete and draw dots, drag the numbers, reverse a stroke, open or close it, change its order or start point, and undo or redo.</li>
+          <li>Print-ready output: A4 or Letter, portrait or landscape, optional title, colour or black and white. PDF export can include a solution page.</li>
+          <li>Save and reopen your work as a single .puntitos.json file.</li>
+          <li>Eight built-in examples and an interface in English, Español, Français, Deutsch and Português.</li>
+        </ul>
+
+        <h2>Privacy</h2>
+        <p>Your images are processed locally in your browser and are never uploaded. There is no backend and no account. The app only stores your chosen interface language in your browser. Optional Google Analytics 4 only runs if you accept it. Read the <a href="/privacy.html">privacy policy</a>.</p>
+
+        <h2>Frequently asked questions</h2>
+        <h3>Is Puntitos free?</h3>
+        <p>Yes. It is free to use and the source code is available under the MIT licence on GitHub.</p>
+        <h3>Are my images uploaded anywhere?</h3>
+        <p>No. Everything is processed in your browser, and there is no backend.</p>
+        <h3>What kind of drawing works best?</h3>
+        <p>Clean line art gives the best result. Solid shapes are converted to their outline, and photos use edge detection with an adjustable threshold.</p>
+        <h3>Can I choose how hard the puzzle is?</h3>
+        <p>Yes. There are four difficulty presets from very easy to hard, and a slider to set the number of dots freely.</p>
+        <h3>Which formats can I export?</h3>
+        <p>PDF (optionally with a solution page), PNG and SVG, each with or without the solution lines, on A4 or Letter pages.</p>
+        <h3>Can I keep working on a puzzle later?</h3>
+        <p>Yes. Save the project as a .puntitos.json file, which holds the image, zones, dots and settings, and open it again later.</p>
+
+        <p>Made by <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">Privacy</a></p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
+    <script src="/consent-ga.js" defer data-ga-id="G-BW2TVT3YZ9" data-privacy="/privacy.html"></script>
   </body>
 </html>

@@ -2,7 +2,7 @@
 
 **Turn any drawing into a connect-the-dots puzzle.** Upload a picture, decide which parts become numbered dots and which stay drawn, tweak everything in an editor, and print a ready-to-use sheet.
 
-**Live: https://puntitos-marabunta-labs.vercel.app**
+**Live: https://puntitos-puce.vercel.app**
 
 Everything runs in the browser — no backend, no accounts, and your images are never uploaded.
 
