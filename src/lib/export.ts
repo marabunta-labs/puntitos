@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf'
 import type { Label } from './labels'
 import type { Look, Model } from './types'
 import { Z_KEEP } from './regions'
@@ -127,6 +126,7 @@ export async function exportPng(svg: string, page: Page, name: string) {
 }
 
 export async function exportPdf(svgs: string[], page: Page, name: string) {
+  const { jsPDF } = await import('jspdf')
   const [w, h] = pageMM(page)
   const pdf = new jsPDF({ orientation: page.landscape ? 'landscape' : 'portrait', unit: 'mm', format: [Math.min(w, h), Math.max(w, h)] })
   for (let i = 0; i < svgs.length; i++) {

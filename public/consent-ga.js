@@ -26,10 +26,10 @@
   var banner = null;
 
   function read() {
-    try { return window.localStorage.getItem(KEY) || ""; } catch (e) { return ""; }
+    try { return window.localStorage.getItem(KEY) || ""; } catch { return ""; }
   }
   function write(value) {
-    try { window.localStorage.setItem(KEY, value); } catch (e) { /* choice lasts for this page view only */ }
+    try { window.localStorage.setItem(KEY, value); } catch { /* choice lasts for this page view only */ }
   }
 
   function loadGA() {

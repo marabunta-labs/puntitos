@@ -513,6 +513,7 @@ export default function App() {
         </div>
         <small>{t('privacy')}</small>
         <small><a href="https://github.com/marabunta-labs/puntitos" target="_blank" rel="noreferrer">GitHub</a> · MIT</small>
+        <small>Made by <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">Privacy</a></small>
       </div>
     )
   }
