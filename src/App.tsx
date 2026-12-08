@@ -12,6 +12,7 @@ import { buildSheetSvg, defaultPage, exportPdf, exportPng, exportSvg, keepCanvas
 import { EXAMPLES, exampleBlob, type Example, type Preset } from './lib/examples'
 import { useI18n, LANGS, type Key, type Lang } from './i18n'
 
+declare global { interface Window { gtag?: (...args: unknown[]) => void } }
 type Step = 1 | 2 | 3 | 4
 type Tool = 'move' | 'add' | 'draw' | 'erase'
 type Sel = { sid: string | null; i: number | null }
@@ -514,6 +515,8 @@ export default function App() {
         <small>{t('privacy')}</small>
         <small><a href="https://github.com/marabunta-labs/puntitos" target="_blank" rel="noreferrer">GitHub</a> · MIT</small>
         <small>Made by <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">Privacy</a></small>
+        <small><a className="kofi" href="https://ko-fi.com/marabunta" target="_blank" rel="noopener noreferrer" title={t('kofiLabel')} aria-label={t('kofiLabel')}
+          onClick={() => { if (typeof window.gtag === 'function') window.gtag('event', 'kofi_click', { project: 'puntitos', link_url: 'https://ko-fi.com/marabunta' }) }}>{t('kofiText')}</a></small>
       </div>
     )
   }

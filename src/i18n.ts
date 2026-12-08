@@ -124,6 +124,8 @@ const en = {
   pngSolution: 'Solution PNG',
   generating: 'Generating…',
   done: 'Done ✓',
+  kofiText: '☕ Buy me a coffee',
+  kofiLabel: 'Support this project with a tip on Ko-fi',
 }
 
 export type Key = keyof typeof en
@@ -248,6 +250,8 @@ const es: Dict = {
   pngSolution: 'PNG solución',
   generating: 'Generando…',
   done: 'Listo ✓',
+  kofiText: '☕ Invítame a un café',
+  kofiLabel: 'Apoya este proyecto con una propina en Ko-fi',
 }
 
 const fr: Dict = {
@@ -369,6 +373,8 @@ const fr: Dict = {
   pngSolution: 'PNG solution',
   generating: 'Génération…',
   done: 'Terminé ✓',
+  kofiText: '☕ Buy me a coffee',
+  kofiLabel: 'Support this project with a tip on Ko-fi',
 }
 
 const de: Dict = {
@@ -490,6 +496,8 @@ const de: Dict = {
   pngSolution: 'Lösungs-PNG',
   generating: 'Wird erzeugt …',
   done: 'Fertig ✓',
+  kofiText: '☕ Buy me a coffee',
+  kofiLabel: 'Support this project with a tip on Ko-fi',
 }
 
 const pt: Dict = {
@@ -611,6 +619,8 @@ const pt: Dict = {
   pngSolution: 'PNG solução',
   generating: 'A gerar…',
   done: 'Concluído ✓',
+  kofiText: '☕ Buy me a coffee',
+  kofiLabel: 'Support this project with a tip on Ko-fi',
 }
 
 export const LANGS = { en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch', pt: 'Português' } as const
