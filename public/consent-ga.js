@@ -1,35 +1,62 @@
 /* Cookie banner + Google Analytics 4 for static sites.
  * Usage: <script src="/consent-ga.js" defer data-ga-id="G-XXXXXXXXXX" data-privacy="/privacy.html"></script>
- * With an empty data-ga-id nothing runs. GA4 only loads after the visitor accepts. */
+ * With an empty data-ga-id nothing runs. GA4 only loads after the visitor accepts.
+ * Marabunta Labs SEO kit + French strings, text refresh when <html lang> changes (apps that set it after load)
+ * and key presses kept inside the banner (so page-level shortcuts such as Enter/Space don't fire). */
 (function () {
   var script = document.currentScript;
   var GA_ID = script && script.getAttribute("data-ga-id");
   if (!GA_ID) return;
+  // PostHog (product analytics + errors) rides on the same consent. Empty data-ph-key = off.
+  var PH_KEY = script.getAttribute("data-ph-key");
+  var PH_HOST = script.getAttribute("data-ph-host") || "https://eu.i.posthog.com";
   var PRIVACY = script.getAttribute("data-privacy") || "/privacy";
   var KEY = "ga-consent";
   var TEXT = {
     es: {
       label: "Aviso de cookies",
-      message: "Usamos Google Analytics para entender cómo se usa esta web y mejorarla. Solo se activa si lo aceptas.",
+      message: "Usamos Google Analytics y PostHog para entender cómo se usa esta web y mejorarla. Solo se activa si lo aceptas.",
       more: "Más información",
       accept: "Aceptar",
       reject: "Rechazar"
     },
     en: {
       label: "Cookie notice",
-      message: "We use Google Analytics to understand how this site is used and improve it. It only runs if you accept.",
+      message: "We use Google Analytics and PostHog to understand how this site is used and improve it. It only runs if you accept.",
       more: "Learn more",
       accept: "Accept",
       reject: "Reject"
+    },
+    fr: {
+      label: "Avis sur les cookies",
+      message: "Nous utilisons Google Analytics et PostHog pour comprendre comment ce site est utilisé et l'améliorer. Il ne s'active que si vous l'acceptez.",
+      more: "En savoir plus",
+      accept: "Accepter",
+      reject: "Refuser"
+    },
+    de: {
+      label: "Cookie-Hinweis",
+      message: "Wir verwenden Google Analytics und PostHog, um zu verstehen, wie diese Website genutzt wird, und sie zu verbessern. Nur mit deiner Zustimmung.",
+      more: "Mehr erfahren",
+      accept: "Akzeptieren",
+      reject: "Ablehnen"
+    },
+    pt: {
+      label: "Aviso de cookies",
+      message: "Usamos o Google Analytics e o PostHog para perceber como este site é usado e melhorá-lo. Só é ativado se aceitares.",
+      more: "Saber mais",
+      accept: "Aceitar",
+      reject: "Rejeitar"
     }
   };
   var banner = null;
+  var ui = null;
 
   function read() {
-    try { return window.localStorage.getItem(KEY) || ""; } catch { return ""; }
+    try { return window.localStorage.getItem(KEY) || ""; } catch (e) { return ""; }
   }
   function write(value) {
-    try { window.localStorage.setItem(KEY, value); } catch { /* choice lasts for this page view only */ }
+    try { window.localStorage.setItem(KEY, value); } catch (e) { /* choice lasts for this page view only */ }
   }
 
   function loadGA() {
@@ -48,6 +75,39 @@
     document.head.appendChild(s);
   }
 
+  function loadPH() {
+    if (!PH_KEY) return;
+    if (window.posthog && window.posthog.__loaded) { window.posthog.opt_in_capturing(); return; }
+    if (window.__phLoading) return;
+    window.__phLoading = true;
+    var s = document.createElement("script");
+    s.async = true;
+    s.src = PH_HOST.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js";
+    s.onload = function () {
+      window.posthog.init(PH_KEY, {
+        api_host: PH_HOST, capture_pageview: true, capture_exceptions: true,
+        before_send: function (e) {
+          // no query or fragment: that is where sign-in codes and tokens travel
+          ["$current_url", "$referrer"].forEach(function (k) {
+            if (e && typeof e.properties[k] === "string") e.properties[k] = e.properties[k].split(/[?#]/)[0];
+          });
+          return e;
+        },
+        autocapture: false, disable_session_recording: true, person_profiles: "identified_only"
+      });
+    };
+    document.head.appendChild(s);
+  }
+
+  function stopPH() {
+    if (window.posthog && window.posthog.opt_out_capturing) window.posthog.opt_out_capturing();
+  }
+
+  // Safe to call from app code at any time: does nothing without consent or key.
+  window.phTrack = function (event, props) {
+    if (window.posthog && window.posthog.__loaded) window.posthog.capture(event, props);
+  };
+
   function stopGA() {
     window["ga-disable-" + GA_ID] = true;
     if (window.gtag) window.gtag("consent", "update", { analytics_storage: "denied" });
@@ -63,52 +123,72 @@
   function hide() {
     if (banner && banner.parentNode) banner.parentNode.removeChild(banner);
     banner = null;
+    ui = null;
   }
 
   function decide(value) {
     write(value);
     hide();
-    if (value === "granted") loadGA(); else stopGA();
+    if (value === "granted") { loadGA(); loadPH(); } else { stopGA(); stopPH(); }
   }
 
-  function btn(label, value) {
+  function btn(value) {
     var b = document.createElement("button");
     b.type = "button";
-    b.textContent = label;
     b.style.cssText = "padding:8px 18px;border-radius:8px;border:1px solid #a1a1aa;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer";
     b.addEventListener("click", function () { decide(value); });
     return b;
   }
 
+  function pickText() {
+    var lang = (document.documentElement.lang || "").toLowerCase().slice(0, 2);
+    return TEXT[lang] || TEXT.en;
+  }
+
+  function applyText() {
+    if (!banner || !ui) return;
+    var t = pickText();
+    banner.setAttribute("aria-label", t.label);
+    ui.message.nodeValue = t.message + " ";
+    ui.more.textContent = t.more;
+    ui.reject.textContent = t.reject;
+    ui.accept.textContent = t.accept;
+  }
+
   function show() {
     if (banner) return;
-    var lang = (document.documentElement.lang || "").toLowerCase().indexOf("es") === 0 ? "es" : "en";
-    var t = TEXT[lang];
     banner = document.createElement("div");
     banner.setAttribute("role", "dialog");
-    banner.setAttribute("aria-label", t.label);
     banner.setAttribute("aria-live", "polite");
     banner.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;max-width:720px;margin:0 auto;padding:14px 16px;border-radius:12px;background:rgba(17,17,20,.97);color:#f4f4f5;box-shadow:0 8px 30px rgba(0,0,0,.45);font:14px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;flex-wrap:wrap;align-items:center;gap:12px";
+    banner.addEventListener("keydown", function (e) { e.stopPropagation(); });
     var p = document.createElement("p");
     p.style.cssText = "margin:0;flex:1 1 260px";
-    p.appendChild(document.createTextNode(t.message + " "));
+    var message = document.createTextNode("");
+    p.appendChild(message);
     var a = document.createElement("a");
     a.href = PRIVACY;
-    a.textContent = t.more;
     a.style.cssText = "color:inherit;text-decoration:underline";
     p.appendChild(a);
     var actions = document.createElement("div");
     actions.style.cssText = "display:flex;gap:8px";
-    actions.appendChild(btn(t.reject, "denied"));
-    actions.appendChild(btn(t.accept, "granted"));
+    var reject = btn("denied");
+    var accept = btn("granted");
+    actions.appendChild(reject);
+    actions.appendChild(accept);
     banner.appendChild(p);
     banner.appendChild(actions);
+    ui = { message: message, more: a, reject: reject, accept: accept };
+    applyText();
     document.body.appendChild(banner);
   }
 
   window.openCookieSettings = show;
+  if (window.MutationObserver) {
+    new MutationObserver(applyText).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+  }
 
   var saved = read();
-  if (saved === "granted") loadGA();
+  if (saved === "granted") { loadGA(); loadPH(); }
   else if (saved !== "denied") show();
 })();
