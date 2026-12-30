@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import More from './components/More'
 import Stage, { type StageApi } from './components/Stage'
 import { autoEdgeThreshold, binarize, loadSource, otsu, type BinOpts, type Source } from './lib/image'
 import { applySilhouette, Z_DOTS, Z_KEEP, Z_SKIP } from './lib/regions'
@@ -512,6 +513,7 @@ export default function App() {
             </button>
           ))}
         </div>
+        <More here="puntitos" lang={lang} place="home" />
         <small>{t('privacy')}</small>
         <small><a href="https://github.com/marabunta-labs/puntitos" target="_blank" rel="noreferrer">GitHub</a> · MIT</small>
         <small>Made by <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">Privacy</a></small>
@@ -719,6 +721,7 @@ export default function App() {
               </div>
               <p className="hint">{status}</p>
             </Section>
+            {status === t('done') && <More here="puntitos" lang={lang} place="saved" />}
           </>}
           {status && step !== 4 && <p className="err">{status}</p>}
         </aside>

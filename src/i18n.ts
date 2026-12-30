@@ -628,6 +628,8 @@ export type Lang = keyof typeof LANGS
 const DICTS: Record<Lang, Dict> = { en, es, fr, de, pt }
 
 function initial(): Lang {
+  const asked = new URLSearchParams(location.search).get('lang')
+  if (asked && asked in DICTS) return asked as Lang
   try {
     const saved = localStorage.getItem('puntitos.lang') as Lang | null
     if (saved && saved in DICTS) return saved
