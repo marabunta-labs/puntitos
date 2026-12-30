@@ -12,7 +12,7 @@ Everything runs in the browser — no backend, no accounts, and your images are 
 
 - **Any drawing in, black & white out** — line art, solid shapes (converted to their outline) or photos (edge detection), with an adjustable threshold, inversion and smoothing.
 - **Zones** — paint each part of the drawing as *dots*, *fixed drawing* (stays drawn as-is, e.g. the eyes and face) or *ignore*. One click on **outer silhouette** keeps only the outline as dots.
-- **Dot suggestions** — four difficulty presets with previews (very easy → hard) plus a free slider; dots placed at the corners or evenly spaced.
+- **Dot suggestions** — four difficulty presets with previews (very easy → hard) plus any number you type, up to what the lines of the drawing can hold (well over a thousand in a detailed photo); dots placed at the corners or evenly spaced. Dots and numbers shrink by themselves when they get close together, and you are told when they will print very small.
 - **Groups** — separate pieces get their own colour and numbering. Numbers, `A B C`, `a b c`, prefixes, custom start, or continue after the previous group.
 - **A real editor** — move, add, delete and draw dots; drag the numbers; reverse a stroke, open/close it, change its order or start point; undo/redo.
 - **Print-ready** — A4 or Letter, portrait or landscape, optional title, colour or black & white. Export **PDF** (optionally with a solution page), **PNG** or **SVG**, with or without the solution lines.
@@ -27,7 +27,7 @@ Everything runs in the browser — no backend, no accounts, and your images are 
 
 1. The image is thresholded to a binary mask (or turned into edges / an outline).
 2. The mask is split by zone. Pixels marked *dots* are thinned to a 1-pixel skeleton (Zhang–Suen), short spurs are pruned and touching branches are joined into strokes.
-3. Each stroke is simplified with Douglas–Peucker; the tolerance is binary-searched so the total number of vertices matches the requested count. Nearby corner vertices are merged back into a single sharp corner, and strokes that meet at a junction share one dot (labelled e.g. `34, 49`). Photos use an adaptive edge threshold.
+3. Each stroke is simplified with Douglas–Peucker; the tolerance is binary-searched so the total number of vertices matches the requested count, and when corners are not enough the rest are spread along the lines. Nearby corner vertices are merged back into a single sharp corner, and strokes that meet at a junction share one dot (labelled e.g. `34, 49`). Photos use an adaptive edge threshold.
 4. Strokes are chained by nearest endpoint, and label positions are chosen greedily to avoid overlapping the lines, the other dots, the other labels and the fixed drawing.
 
 Everything lives in [`src/lib`](src/lib); the UI is a single React component plus an SVG editor stage.
@@ -38,6 +38,7 @@ Everything lives in [`src/lib`](src/lib); the UI is a single React component plu
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # production build in dist/
+npm test         # dot count, thresholds and silhouettes (needs Node 24 or later)
 ```
 
 Stack: [Vite](https://vite.dev), React, TypeScript and [jsPDF](https://github.com/parallax/jsPDF). No other runtime dependencies.

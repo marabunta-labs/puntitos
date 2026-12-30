@@ -48,16 +48,36 @@ export function simplifyStroke(s: Raw, eps: number): P[] {
   return [...ka, ...kb.slice(1, -1)]
 }
 
-export function simplifyTo(strokes: Raw[], target: number): P[][] {
+/** Los vértices que mejor siguen los trazos, `target` como mucho. `all`: ya están todos los que hay. */
+export function simplifyTo(strokes: Raw[], target: number): { pts: P[][]; all: boolean } {
   const count = (e: number) => strokes.reduce((s, r) => s + simplifyStroke(r, e).length, 0)
-  let lo = 0.2, hi = 300
-  if (count(lo) <= target) return strokes.map((r) => simplifyStroke(r, lo))
+  let lo = 1, hi = 300 // por debajo de 1 px solo se ven los escalones de la imagen
+  if (count(lo) <= target) return { pts: strokes.map((r) => simplifyStroke(r, lo)), all: true }
   for (let k = 0; k < 28; k++) {
     const mid = (lo + hi) / 2
     if (count(mid) > target) lo = mid
     else hi = mid
   }
-  return strokes.map((r) => simplifyStroke(r, hi))
+  return { pts: strokes.map((r) => simplifyStroke(r, hi)), all: false }
+}
+
+/** Lo más juntos que pueden ir dos puntos seguidos, en píxeles. */
+const MIN_GAP = 4
+
+/** Cuántos puntos caben como mucho en estos trazos. */
+export const maxDots = (strokes: Raw[]) => Math.ceil(strokes.reduce((a, s) => a + length(s), 0) / MIN_GAP)
+
+/** Añade puntos entre los que ya hay, separados lo mismo en todo el dibujo, hasta llegar a `target`. */
+export function fill(pts: P[][], closed: boolean[], target: number): P[][] {
+  const segs = pts.map((p, k) => p.map((a, i) => { const b = p[i + 1] ?? (closed[k] ? p[0] : a); return Math.sqrt(d2(a, b)) }))
+  const count = (gap: number) => segs.reduce((s, l) => s + l.reduce((q, x) => q + Math.max(1, Math.ceil(x / gap)), 0), 0)
+  let lo = MIN_GAP, hi = 2000
+  if (count(lo) <= target) hi = lo
+  else for (let k = 0; k < 28; k++) { const mid = (lo + hi) / 2; if (count(mid) > target) lo = mid; else hi = mid }
+  return pts.map((p, k) => p.flatMap((a, i) => {
+    const b = p[i + 1] ?? p[0], n = Math.max(1, Math.ceil(segs[k][i] / hi))
+    return Array.from({ length: n }, (_, j) => ({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n }))
+  }))
 }
 
 function length(s: Raw): number {
@@ -89,6 +109,17 @@ export function resampleTo(strokes: Raw[], target: number): P[][] {
     }
     return out
   })
+}
+
+/** Quita los puntos intermedios que quedan a menos de `minD` del anterior o del final del trazo. */
+export function spread(pts: P[], closed: boolean, minD: number): P[] {
+  const last = closed ? pts[0] : pts[pts.length - 1]
+  const out = [pts[0]]
+  for (let i = 1; i < pts.length; i++) {
+    const end = !closed && i === pts.length - 1
+    if (end || (d2(out[out.length - 1], pts[i]) >= minD * minD && d2(pts[i], last) >= minD * minD)) out.push(pts[i])
+  }
+  return out
 }
 
 /** Une en un solo vértice las esquinas "redondeadas" (dos puntos muy juntos con un giro marcado). */

@@ -21,6 +21,8 @@ export type Look = {
   lineW: number
   showLines: boolean
   mono: boolean
+  /** los tamaños se ajustan solos a lo juntos que estén los puntos */
+  auto?: boolean
 }
 
 export const PALETTE = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#db2777', '#65a30d']

@@ -35,7 +35,7 @@ section h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spaci
 .hint { margin: 0; font-size: 12.5px; color: var(--mut); line-height: 1.4; }
 .row { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
 .row span { display: flex; justify-content: space-between; }
-.row b { font-weight: 600; }
+.row b { font-weight: 600; } .row span input { width: 76px; padding: 2px 6px; font-weight: 600; text-align: right; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .check input { flex: none; }
 .seg { display: flex; gap: 0; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 export type StageApi = { toImg: (cx: number, cy: number) => { x: number; y: number } }
 
@@ -93,11 +93,14 @@ export default function Stage({ W, H, draw, apiRef, onDown, onMove, onUp, onLeav
     mode.current = 'none'
   }
 
+  // con miles de puntos, arrastrar la vista no puede volver a crearlos
+  const layer = useMemo(() => children?.(view.z), [children, view.z])
+
   return (
     <div className="viewport" ref={vp} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={onLeave} style={{ cursor: cursor ?? 'default' }}>
       <div className="world" style={{ width: W, height: H, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.z})` }}>
         <canvas ref={cv} width={W} height={H} />
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>{children?.(view.z)}</svg>
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>{layer}</svg>
       </div>
       <button className="fit" onClick={fit} title="Ajustar a la pantalla">⤢</button>
     </div>

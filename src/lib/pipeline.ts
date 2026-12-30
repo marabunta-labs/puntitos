@@ -1,7 +1,7 @@
-import { pruneSpurs, thin, traceSkeleton, type Raw } from './skeleton'
-import { fixCorners, resampleTo, simplifyTo } from './simplify'
-import { newGroup, newId, type Group, type Model, type Stroke } from './types'
-import { Z_DOTS } from './regions'
+import { pruneSpurs, thin, traceSkeleton, type Raw } from './skeleton.ts'
+import { fill, fixCorners, maxDots, resampleTo, simplifyTo, spread } from './simplify.ts'
+import { newGroup, newId, type Group, type Model, type Stroke } from './types.ts'
+import { Z_DOTS } from './regions.ts'
 
 type P = { x: number; y: number }
 const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -142,7 +142,9 @@ export function orderStrokes(m: Model): Model {
   const strokes: Stroke[] = []
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const s of m.strokes) for (const p of s.pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y) }
-  const join = Math.max(5, 0.022 * Math.max(x1 - x0, y1 - y0))
+  let len = 0, segs = 0
+  for (const s of m.strokes) for (let i = 1; i < s.pts.length; i++) { len += dist(s.pts[i - 1], s.pts[i]); segs++ }
+  const join = Math.max(5, Math.min(0.022 * Math.max(x1 - x0, y1 - y0), len / Math.max(1, segs)))
   for (const g of m.groups) strokes.push(...nearestOrder(m.strokes.filter((s) => s.groupId === g.id), join))
   return { ...m, strokes }
 }
@@ -154,15 +156,26 @@ function snapJunctions(pts: P[][], closed: boolean[], minD: number): { pts: P[][
   const par = flat.map((_, k) => k)
   const find = (k: number): number => (par[k] === k ? k : (par[k] = find(par[k])))
   const at = (f: { s: number; i: number }) => pts[f.s][f.i]
+  const pairs: { a: number; b: number; d: number }[] = []
   for (let a = 0; a < flat.length; a++) {
     if (!flat[a].end) continue
     for (let b = 0; b < flat.length; b++) {
-      if (a === b || flat[a].s === flat[b].s) continue
-      if (dist(at(flat[a]), at(flat[b])) < minD) par[find(a)] = find(b)
+      if (flat[a].s === flat[b].s) continue
+      const d = dist(at(flat[a]), at(flat[b]))
+      if (d < minD) pairs.push({ a, b, d })
     }
   }
-  const groups = new Map<number, number[]>()
-  flat.forEach((_, k) => { const r = find(k); groups.set(r, [...(groups.get(r) ?? []), k]) })
+  // de cerca a lejos y sin juntar dos puntos del mismo trazo (salvo sus extremos, que lo cierran): si no, los cruces seguidos acaban todos en uno
+  const groups = new Map(flat.map((_, k) => [k, [k]]))
+  for (const { a, b } of pairs.sort((p, q) => p.d - q.d)) {
+    const ra = find(a), rb = find(b)
+    if (ra === rb) continue
+    const A = groups.get(ra)!, B = groups.get(rb)!
+    if (A.some((x) => B.some((y) => flat[x].s === flat[y].s && !(flat[x].end && flat[y].end && pts[flat[x].s].length >= 4)))) continue
+    par[ra] = rb
+    B.push(...A)
+    groups.delete(ra)
+  }
   const out = pts.map((p) => p.map((q) => ({ ...q })))
   for (const g of groups.values()) {
     if (g.length < 2) continue
@@ -181,18 +194,24 @@ function snapJunctions(pts: P[][], closed: boolean[], minD: number): { pts: P[][
 
 export type Names = { drawing: string; piece: (n: number) => string }
 
+/** Puntos en las esquinas y, si no quedan más o se piden muchos, el resto repartido entre ellas. */
+function atCorners(raw: Raw[], target: number): { pts: P[][]; closed: boolean[] } {
+  let mx = 0, my = 0
+  for (const r of raw) for (const p of r.pts) { mx = Math.max(mx, p.x); my = Math.max(my, p.y) }
+  // los puntos a menos de `minD` se juntan; si se piden muchos, tienen que poder estar más cerca
+  const usual = Math.max(4, 0.015 * Math.max(mx, my))
+  const minD = Math.max(3, Math.min(usual, (0.4 * raw.reduce((a, r) => a + pathLen(r), 0)) / target))
+  const many = minD < usual
+  const { pts, all } = simplifyTo(raw, target)
+  const m = snapJunctions(pts.map((q, i) => fixCorners(q, raw[i].closed, minD)), raw.map((r) => r.closed), minD)
+  if (many) m.pts = m.pts.map((q, i) => spread(q, m.closed[i], minD))
+  if (many || all) m.pts = fill(m.pts, m.closed, target)
+  return m
+}
+
 export function buildModel(raw: Raw[], sg: Suggest, names: Names, prevGroups?: Group[]): Model {
-  let closedFlags = raw.map((r) => r.closed)
-  let pts = sg.mode === 'corners' ? simplifyTo(raw, sg.target) : resampleTo(raw, sg.target)
-  if (sg.mode === 'corners') {
-    let mx = 0, my = 0
-    for (const r of raw) for (const p of r.pts) { mx = Math.max(mx, p.x); my = Math.max(my, p.y) }
-    const minD = Math.max(4, 0.015 * Math.max(mx, my))
-    pts = pts.map((q, i) => fixCorners(q, raw[i].closed, minD))
-    const sn = snapJunctions(pts, raw.map((r) => r.closed), minD)
-    pts = sn.pts
-    closedFlags = sn.closed
-  }
+  const target = Math.min(sg.target, maxDots(raw))
+  const { pts, closed: closedFlags } = sg.mode === 'corners' ? atCorners(raw, target) : { pts: resampleTo(raw, target), closed: raw.map((r) => r.closed) }
   let groups: Group[]
   const strokes: Stroke[] = []
   if (sg.grouping === 'pieces') {

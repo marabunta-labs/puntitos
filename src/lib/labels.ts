@@ -1,4 +1,4 @@
-import type { Group, LabelKind, Model } from './types'
+import type { Group, LabelKind, Look, Model } from './types.ts'
 
 export function alpha(n: number, lower: boolean): string {
   let s = ''
@@ -42,6 +42,61 @@ function segDistN(px: number, py: number, ax: number, ay: number, bx: number, by
   return Math.hypot(X - (AX + t * dx), Y - (AY + t * dy))
 }
 
+/** Cajas en una cuadrícula, para mirar solo las que están cerca. */
+class Near {
+  private cells = new Map<number, number[]>()
+  private boxes: [number, number, number, number][] = []
+  private seen: number[] = []
+  private turn = 0
+  private size: number
+  constructor(size: number) { this.size = size }
+  private each(x0: number, y0: number, x1: number, y1: number, fn: (key: number) => void) {
+    const s = this.size
+    for (let cy = Math.floor(y0 / s); cy <= Math.floor(y1 / s); cy++) for (let cx = Math.floor(x0 / s); cx <= Math.floor(x1 / s); cx++) fn(cy * 65536 + cx)
+  }
+  add(x0: number, y0: number, x1: number, y1: number) {
+    const i = this.boxes.push([x0, y0, x1, y1]) - 1
+    this.seen.push(0)
+    this.each(x0, y0, x1, y1, (k) => { const c = this.cells.get(k); if (c) c.push(i); else this.cells.set(k, [i]) })
+  }
+  find(x0: number, y0: number, x1: number, y1: number): number[] {
+    const out: number[] = [], turn = ++this.turn
+    this.each(x0, y0, x1, y1, (k) => {
+      for (const i of this.cells.get(k) ?? []) {
+        if (this.seen[i] === turn) continue
+        this.seen[i] = turn
+        const b = this.boxes[i]
+        if (b[0] <= x1 && b[2] >= x0 && b[1] <= y1 && b[3] >= y0) out.push(i)
+      }
+    })
+    return out
+  }
+}
+
+/** Tamaño de puntos y números para que quepan: el normal para la imagen o, si los puntos están muy juntos, uno menor. */
+export function fitLook(m: Model, W: number, H: number): Pick<Look, 'dotR' | 'fontSize' | 'lineW'> {
+  const dot = Math.max(3, Math.round(Math.max(W, H) / 200))
+  const base = { dotR: dot, fontSize: Math.round(dot * 3.6), lineW: Math.max(2, dot * 0.5) }
+  const p = m.strokes.flatMap((s) => s.pts).sort((a, b) => a.x - b.x)
+  const near = p.map((a, i) => {
+    let d = Infinity
+    for (const dir of [-1, 1]) {
+      for (let j = i + dir; j >= 0 && j < p.length && Math.abs(p[j].x - a.x) < d; j += dir) {
+        const e = Math.hypot(p[j].x - a.x, p[j].y - a.y)
+        if (e > 0.1) d = Math.min(d, e) // los cruces comparten punto
+      }
+    }
+    return d
+  }).sort((a, b) => a - b)
+  const fontSize = Math.max(MIN_FONT, Math.round(2 * FIT * (near[near.length >> 2] ?? Infinity)) / 2)
+  if (fontSize >= base.fontSize) return base
+  const half = (v: number) => Math.round((2 * v * fontSize) / base.fontSize) / 2
+  return { fontSize, dotR: Math.max(1, half(base.dotR)), lineW: Math.max(0.5, half(base.lineW)) }
+}
+/** Con esta altura respecto a la separación de los puntos, casi ningún número pisa a otro. */
+const FIT = 1.1
+const MIN_FONT = 4
+
 export function computeLabels(
   m: Model,
   o: { dotR: number; fontSize: number; W: number; H: number; inkAt?: (x: number, y: number) => boolean },
@@ -50,11 +105,17 @@ export function computeLabels(
   const out: Label[] = []
   const segs: [number, number, number, number][] = []
   const dots: [number, number][] = []
+  const cell = Math.max(20, fs * 3)
+  const nearSegs = new Near(cell), nearDots = new Near(cell), nearPlaced = new Near(cell)
   for (const s of m.strokes) {
     s.pts.forEach((p, i) => {
       dots.push([p.x, p.y])
+      nearDots.add(p.x, p.y, p.x, p.y)
       const q = s.pts[i + 1] ?? (s.closed ? s.pts[0] : null)
-      if (q) segs.push([p.x, p.y, q.x, q.y])
+      if (q) {
+        segs.push([p.x, p.y, q.x, q.y])
+        nearSegs.add(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y))
+      }
     })
   }
   const placed: Box[] = []
@@ -118,6 +179,13 @@ export function computeLabels(
         }
         const ol = Math.hypot(ox, oy)
         if (ol < 0.2) { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; ox = -(b.y - a.y) / l; oy = (b.x - a.x) / l } else { ox /= ol; oy /= ol }
+        // lo que puede estorbar en cualquiera de las posiciones de alrededor
+        const side = Math.max(w, h)
+        const reach = dotR + 1.45 * (side / 2 + 2) + side + dotR + 2
+        const around: [number, number, number, number] = [p.x - reach, p.y - reach, p.x + reach, p.y + reach]
+        const cDots = nearDots.find(...around).map((k) => dots[k]).filter(([qx, qy]) => qx !== p.x || qy !== p.y)
+        const cSegs = nearSegs.find(...around).map((k) => segs[k])
+        const cPlaced = nearPlaced.find(...around).map((k) => placed[k])
         let best = Infinity, bx = p.x + dotR + w / 2, by = p.y
         for (const dm of [1, 1.45]) {
           const rad = dotR + dm * (Math.max(w, h) / 2 + 2)
@@ -128,12 +196,11 @@ export function computeLabels(
             const y = p.y + dy * rad
             let sc = (1 - (dx * ox + dy * oy)) * 6 + (dm - 1) * 8
             if (x - w / 2 < 0 || y - h / 2 < 0 || x + w / 2 > o.W || y + h / 2 > o.H) sc += 500
-            for (const bb of placed) if (Math.abs(bb.x - x) < (bb.w + w) / 2 + 1 && Math.abs(bb.y - y) < (bb.h + h) / 2 + 1) sc += 1000
-            for (const [dx2, dy2] of dots) {
-              if (dx2 === p.x && dy2 === p.y) continue
+            for (const bb of cPlaced) if (Math.abs(bb.x - x) < (bb.w + w) / 2 + 1 && Math.abs(bb.y - y) < (bb.h + h) / 2 + 1) sc += 1000
+            for (const [dx2, dy2] of cDots) {
               if (Math.abs(dx2 - x) < w / 2 + dotR && Math.abs(dy2 - y) < h / 2 + dotR) sc += 800
             }
-            for (const [ax, ay, bx2, by2] of segs) {
+            for (const [ax, ay, bx2, by2] of cSegs) {
               if (segDistN(x, y, ax, ay, bx2, by2, 2 / (w + 2), 2 / (h + 2)) < 1) sc += 120
             }
             if (o.inkAt && (o.inkAt(x, y) || o.inkAt(x - w / 2, y) || o.inkAt(x + w / 2, y))) sc += 150
@@ -145,6 +212,7 @@ export function computeLabels(
         cy = by
       }
       placed.push({ x: cx, y: cy, w, h })
+      nearPlaced.add(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
       out.push({ strokeId: s.id, i, groupId: g.id, text, x: cx, y: cy, px: p.x, py: p.y })
     }
   }

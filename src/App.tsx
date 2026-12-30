@@ -5,11 +5,11 @@ import { autoEdgeThreshold, binarize, loadSource, otsu, type BinOpts, type Sourc
 import { applySilhouette, Z_DOTS, Z_KEEP, Z_SKIP } from './lib/regions'
 import { extractRaw, buildModel, orderStrokes, type Suggest } from './lib/pipeline'
 import type { Raw } from './lib/skeleton'
-import { resampleTo, simplifyTo } from './lib/simplify'
-import { computeLabels } from './lib/labels'
+import { maxDots } from './lib/simplify'
+import { computeLabels, fitLook } from './lib/labels'
 import { newGroup, newId, type Group, type LabelKind, type Look, type Model, type Stroke } from './lib/types'
 import { useHistory } from './lib/history'
-import { buildSheetSvg, defaultPage, exportPdf, exportPng, exportSvg, keepCanvas, type Page } from './lib/export'
+import { buildSheetSvg, defaultPage, exportPdf, exportPng, exportSvg, keepCanvas, place, type Page } from './lib/export'
 import { EXAMPLES, exampleBlob, type Example, type Preset } from './lib/examples'
 import { useI18n, LANGS, type Key, type Lang } from './i18n'
 
@@ -28,6 +28,23 @@ function Slider(p: { label: string; value: number; min: number; max: number; ste
       <span>{p.label}<b>{p.value}{p.unit ?? ''}</b></span>
       <input type="range" min={p.min} max={p.max} step={p.step ?? 1} value={p.value} onChange={(e) => p.onChange(+e.target.value)} />
     </label>
+  )
+}
+const MIN_DOTS = 6
+/** Cuántos puntos: a mano o con una barra que avanza más despacio al principio, donde cada punto se nota más. */
+function DotCount(p: { label: string; value: number; max: number; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const timer = useRef(0)
+  const k = Math.log(p.max / MIN_DOTS), value = Math.min(p.value, p.max)
+  const commit = (s: string) => { clearTimeout(timer.current); if (+s) p.onChange(Math.max(MIN_DOTS, Math.min(p.max, Math.round(+s)))) }
+  return (
+    <div className="row">
+      <span>{p.label}<input type="number" min={MIN_DOTS} max={p.max} aria-label={p.label} value={draft ?? value}
+        onChange={(e) => { const s = e.target.value; setDraft(s); clearTimeout(timer.current); timer.current = window.setTimeout(() => commit(s), 700) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+        onBlur={() => { if (draft !== null) commit(draft); setDraft(null) }} /></span>
+      <input type="range" min={0} max={1000} aria-label={p.label} aria-valuetext={String(value)} value={Math.round((1000 * Math.log(value / MIN_DOTS)) / k)} onChange={(e) => p.onChange(Math.round(MIN_DOTS * Math.exp((k * +e.target.value) / 1000)))} />
+    </div>
   )
 }
 function Check(p: { label: string; value: boolean; onChange: (v: boolean) => void }) {
@@ -93,7 +110,7 @@ export default function App() {
   const [sel, setSel] = useState<Sel>({ sid: null, i: null })
   const [tool, setTool] = useState<Tool>('move')
   const [activeGroup, setActiveGroup] = useState<string>(emptyModel.groups[0].id)
-  const [look, setLook] = useState<Look>({ dotR: 5, fontSize: 18, lineW: 2.5, showLines: false, mono: false })
+  const [look0, setLook] = useState<Look>({ dotR: 5, fontSize: 18, lineW: 2.5, showLines: false, mono: false, auto: true })
   const [showGuide, setShowGuide] = useState(true)
   const [page, setPage] = useState<Page>(defaultPage)
   const [status, setStatus] = useState('')
@@ -104,12 +121,14 @@ export default function App() {
 
   const W = src?.w ?? 0, H = src?.h ?? 0
   const ink = useMemo(() => (src ? binarize(src.data, bin) : null), [src, bin])
+  const totalPts = model.strokes.reduce((a, s) => a + s.pts.length, 0)
+  // al arrastrar un punto no cambia el tamaño de los demás: solo si cambia cuántos hay
+  const look = useMemo(() => (look0.auto && W ? { ...look0, ...fitLook(model, W, H) } : look0), [look0, W, H, totalPts, model.strokes.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- carga ----------
   const load = useCallback(async (f: Blob, preset?: Preset) => {
     try {
       const s = await loadSource(f)
-      const dot = Math.max(3, Math.round(Math.max(s.w, s.h) / 200))
       const mode = preset?.mode ?? 'lines'
       const nb: BinOpts = { mode, threshold: otsu(s.data), invert: false, blur: 1 }
       let reg: Uint8Array = new Uint8Array(s.w * s.h)
@@ -123,7 +142,7 @@ export default function App() {
       hist.reset(emptyModel)
       setActiveGroup(emptyModel.groups[0].id)
       setSel({ sid: null, i: null })
-      setLook((l) => ({ ...l, dotR: dot, fontSize: Math.round(dot * 3.6), lineW: Math.max(2, dot * 0.5) }))
+      setLook((l) => ({ ...l, auto: true }))
       setBin(nb)
       if (preset) setSuggest({ target: preset.target, mode: preset.sMode, grouping: preset.grouping })
       setStep(preset ? 3 : 1)
@@ -171,7 +190,8 @@ export default function App() {
   const goHome = () => { if (window.confirm(t('confirmHome'))) setSrc(null) }
 
   // ---------- invalidar trazos si cambian las entradas ----------
-  useEffect(() => { setRaw(null) }, [ink, regionVer, minLen])
+  const later = useRef(0)
+  useEffect(() => { clearTimeout(later.current); setRaw(null) }, [ink, regionVer, minLen])
 
   useEffect(() => {
     if (step !== 3 || !ink || !region || raw) return
@@ -426,16 +446,23 @@ export default function App() {
   // ---------- sugerencias ----------
   const thumbs = useMemo(() => {
     if (!raw || !raw.length) return []
-    return PRESETS.map((p) => (suggest.mode === 'corners' ? simplifyTo(raw, p.n) : resampleTo(raw, p.n)))
-  }, [raw, suggest.mode])
+    return PRESETS.map((p) => buildModel(raw, { target: p.n, mode: suggest.mode, grouping: 'single' }, names).strokes.map((s) => s.pts))
+  }, [raw, suggest.mode, names])
+  const most = useMemo(() => Math.max(400, raw ? maxDots(raw) : 0), [raw])
 
   const applySuggest = (sg: Suggest) => {
     setSuggest(sg)
+    clearTimeout(later.current)
     if (!raw) return
-    const m = buildModel(raw, sg, names, model.groups)
-    upd(() => m)
-    setActiveGroup(m.groups[0].id)
-    setSel({ sid: null, i: null })
+    const run = () => {
+      const m = buildModel(raw, sg, names, model.groups)
+      upd(() => m)
+      setActiveGroup(m.groups[0].id)
+      setSel({ sid: null, i: null })
+    }
+    // con muchos puntos se espera a que la barra pare
+    if (sg.target > 300) later.current = window.setTimeout(run, 120)
+    else run()
   }
 
   // ---------- grupos ----------
@@ -466,7 +493,8 @@ export default function App() {
 
   // ---------- exportar ----------
   const keepUrl = useMemo(() => (step === 4 && ink && region ? keepCanvas(ink, region, W, H).toDataURL() : null), [step, ink, region, regionVer, W, H]) // eslint-disable-line react-hooks/exhaustive-deps
-  const sheet = (solution: boolean) => buildSheetSvg({ model, labels, look, W, H, keepUrl, page, solution })
+  const sheetOf = (solution: boolean) => ({ model, labels, look, W, H, keepUrl, page, solution })
+  const sheet = (solution: boolean) => buildSheetSvg(sheetOf(solution))
   const previewUrl = useMemo(() => (step === 4 ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheet(false)) : ''), [step, model, labels, look, keepUrl, page]) // eslint-disable-line react-hooks/exhaustive-deps
   const [showSol, setShowSol] = useState(false)
   const solUrl = useMemo(() => (step === 4 && showSol ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheet(true)) : ''), [step, showSol, model, labels, look, keepUrl, page]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -477,7 +505,7 @@ export default function App() {
       const name = page.title.trim().replace(/[^\w-]+/g, '_') || 'puntitos'
       if (kind === 'svg') exportSvg(sheet(solution), `${name}${solution ? '-solucion' : ''}.svg`)
       else if (kind === 'png') await exportPng(sheet(solution), page, `${name}${solution ? '-solucion' : ''}.png`)
-      else await exportPdf(page.withSolution ? [sheet(false), sheet(true)] : [sheet(solution)], page, `${name}${solution ? '-solucion' : ''}.pdf`)
+      else await exportPdf(page.withSolution ? [sheetOf(false), sheetOf(true)] : [sheetOf(solution)], page, `${name}${solution ? '-solucion' : ''}.pdf`)
       setStatus(t('done'))
     } catch (e) {
       setStatus(String(e))
@@ -486,7 +514,9 @@ export default function App() {
 
   const selStroke = strokeOf(sel.sid)
   const gColor = (id: string) => model.groups.find((g) => g.id === id)?.color ?? '#111'
-  const totalPts = model.strokes.reduce((a, s) => a + s.pts.length, 0)
+  // alto de una cifra en el papel
+  const numMM = src ? 0.72 * look.fontSize * place(page, W, H).s : 0
+  const small = labels.length > 0 && numMM < 1.2 && <p className="busy">{t('smallNums', { mm: numMM.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), size: t(page.size === 'A4' ? 'a4' : 'letter') })}</p>
 
   // ---------- vistas ----------
   if (!src || !ink || !region) {
@@ -609,7 +639,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <Slider label={t('approxDots')} value={suggest.target} min={6} max={400} onChange={(v) => applySuggest({ ...suggest, target: v })} />
+              <DotCount label={t('approxDots')} value={suggest.target} max={most} onChange={(v) => applySuggest({ ...suggest, target: v })} />
               <div className="seg">
                 <button className={suggest.mode === 'corners' ? 'on' : ''} onClick={() => applySuggest({ ...suggest, mode: 'corners' })}>{t('modeCorners')}</button>
                 <button className={suggest.mode === 'uniform' ? 'on' : ''} onClick={() => applySuggest({ ...suggest, mode: 'uniform' })}>{t('modeUniform')}</button>
@@ -618,7 +648,8 @@ export default function App() {
                 <button className={suggest.grouping === 'single' ? 'on' : ''} onClick={() => applySuggest({ ...suggest, grouping: 'single' })}>{t('groupSingle')}</button>
                 <button className={suggest.grouping === 'pieces' ? 'on' : ''} onClick={() => applySuggest({ ...suggest, grouping: 'pieces' })}>{t('groupPieces')}</button>
               </div>
-              <p className="hint">{t('suggHint', { n: totalPts })}</p>
+              {small}
+              <p className="hint">{t('suggHint', { n: totalPts })} {t('mostHint', { n: most })}</p>
             </Section>
 
             <Section title={t('toolsTitle')}>
@@ -684,9 +715,9 @@ export default function App() {
             </Section>
 
             <Section title={t('lookTitle')}>
-              <Slider label={t('dotSize')} value={look.dotR} min={1} max={20} step={0.5} onChange={(v) => setLook({ ...look, dotR: v })} />
-              <Slider label={t('numSize')} value={look.fontSize} min={6} max={60} onChange={(v) => setLook({ ...look, fontSize: v })} />
-              <Slider label={t('lineW')} value={look.lineW} min={0.5} max={12} step={0.5} onChange={(v) => setLook({ ...look, lineW: v })} />
+              <Slider label={t('dotSize')} value={look.dotR} min={1} max={20} step={0.5} onChange={(v) => setLook({ ...look, auto: false, dotR: v })} />
+              <Slider label={t('numSize')} value={look.fontSize} min={3} max={60} step={0.5} onChange={(v) => setLook({ ...look, auto: false, fontSize: v })} />
+              <Slider label={t('lineW')} value={look.lineW} min={0.5} max={12} step={0.5} onChange={(v) => setLook({ ...look, auto: false, lineW: v })} />
               <Check label={t('showLines')} value={look.showLines} onChange={(v) => setLook({ ...look, showLines: v })} />
               <Check label={t('showGuide')} value={showGuide} onChange={setShowGuide} />
               <Check label={t('showOrigFaint')} value={showOrig} onChange={setShowOrig} />
@@ -709,6 +740,7 @@ export default function App() {
               <Check label={t('showSol')} value={showSol} onChange={setShowSol} />
             </Section>
             <Section title={t('dlTitle')}>
+              {small}
               <Check label={t('pdfSol2')} value={page.withSolution} onChange={(v) => setPage({ ...page, withSolution: v })} />
               <div className="btns">
                 <button className="primary" onClick={() => doExport('pdf')}>PDF</button>

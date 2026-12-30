@@ -123,7 +123,7 @@ export function otsu(d: ImageData): number {
   const total = g.length
   let sum = 0
   for (let i = 0; i < 256; i++) sum += i * hist[i]
-  let sB = 0, wB = 0, best = 0, th = 128
+  let sB = 0, wB = 0, best = 0, first = 127, last = 127
   for (let t = 0; t < 256; t++) {
     wB += hist[t]
     if (!wB) continue
@@ -132,7 +132,8 @@ export function otsu(d: ImageData): number {
     sB += t * hist[t]
     const mB = sB / wB, mF = (sum - sB) / wF
     const v = wB * wF * (mB - mF) ** 2
-    if (v > best) { best = v; th = t }
+    // si no hay grises entre medias, todos separan igual de bien: nos quedamos en el centro
+    if (v > best * (1 + 1e-9)) { best = v; first = last = t } else if (v >= best * (1 - 1e-9)) last = t
   }
-  return th
+  return Math.round((first + last) / 2)
 }
